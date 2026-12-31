@@ -1,0 +1,6 @@
+{
+  "name": "CogCraft",
+  "description": "OpenCog Minecraft AI bot workbench with live AtomSpace simulation, OpenPsi drive tuning, and publishable GitHub repository export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
