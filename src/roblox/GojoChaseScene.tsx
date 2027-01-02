@@ -44,7 +44,7 @@ export type EmoteMode = "none" | "win" | "griddy" | "dance" | "float";
 export type MatchPhase = "approach" | "boss" | "victory" | "defeat";
 
 interface GojoChaseSceneProps {
-  onOpenCogCraft?: () => void;
+  onBackToDomainSeas?: () => void;
 }
 
 interface ActiveProjectile {
@@ -123,7 +123,7 @@ function getInitialRoomCode(): string {
   return "SHIB";
 }
 
-export const GojoChaseScene: React.FC<GojoChaseSceneProps> = ({ onOpenCogCraft }) => {
+export const GojoChaseScene: React.FC<GojoChaseSceneProps> = ({ onBackToDomainSeas }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<ChaseAudioEngine | null>(null);
   const mpClientRef = useRef<BattleMultiplayerClient | null>(null);
@@ -1343,7 +1343,7 @@ export const GojoChaseScene: React.FC<GojoChaseSceneProps> = ({ onOpenCogCraft }
         </div>
       </div>
 
-      {/* Top-right compact utility buttons (Role Swap + Online Lobby + CogCraft) */}
+      {/* Top-right compact utility buttons (Role Swap + Online Lobby + Domain Seas) */}
       <div className="fixed top-[84px] right-3 z-20 flex flex-wrap justify-end items-center gap-1.5">
         <button
           type="button"
@@ -1376,13 +1376,13 @@ export const GojoChaseScene: React.FC<GojoChaseSceneProps> = ({ onOpenCogCraft }
           </div>
         )}
 
-        {onOpenCogCraft && (
+        {onBackToDomainSeas && (
           <button
             type="button"
-            onClick={onOpenCogCraft}
-            className="px-2.5 py-1 rounded bg-[#0f172a]/85 border border-white/15 text-[11px] font-medium text-slate-200 hover:bg-[#1e293b] cursor-pointer"
+            onClick={onBackToDomainSeas}
+            className="px-2.5 py-1 rounded bg-[#0f172a]/85 border border-sky-400/50 text-[11px] font-medium text-sky-200 hover:bg-[#1e293b] cursor-pointer"
           >
-            CogCraft
+            Domain Seas
           </button>
         )}
       </div>

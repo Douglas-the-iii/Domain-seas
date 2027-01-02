@@ -58,7 +58,6 @@ import {
 
 interface Props {
   onOpenLegacyGojo?: () => void;
-  onOpenCogCraft?: () => void;
 }
 
 const INITIAL_SNAP: EngineSnapshot = {
@@ -88,7 +87,7 @@ function formatDouglas(n: number) {
   return `${Math.round(n).toLocaleString()} Ð`;
 }
 
-export function DomainSeasGame({ onOpenLegacyGojo, onOpenCogCraft }: Props) {
+export function DomainSeasGame({ onOpenLegacyGojo }: Props) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<DomainSeasEngine | null>(null);
   const audioRef = useRef<DomainSeasAudio>(new DomainSeasAudio());
@@ -576,7 +575,7 @@ export function DomainSeasGame({ onOpenLegacyGojo, onOpenCogCraft }: Props) {
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   Start with <strong>Yuji Itadori</strong>. Unlock Ino, Nobara, Nanami, Todo, Hakari, Maki,
-                  Toji, Higuruma, Megumi, Gojo, and rarest Legendary <strong>Modulo Yuji</strong>.
+                  Toji, Higuruma, Megumi, Modulo Yuji, and rarest Legendary <strong>Satoru Gojo</strong>.
                 </p>
               </button>
 
@@ -631,15 +630,6 @@ export function DomainSeasGame({ onOpenLegacyGojo, onOpenCogCraft }: Props) {
                     className="hover:text-sky-300 underline cursor-pointer"
                   >
                     Gojo vs Sukuna Arena
-                  </button>
-                )}
-                {onOpenCogCraft && (
-                  <button
-                    type="button"
-                    onClick={onOpenCogCraft}
-                    className="hover:text-emerald-300 underline cursor-pointer"
-                  >
-                    CogCraft Studio
                   </button>
                 )}
               </div>
@@ -1119,8 +1109,8 @@ export function DomainSeasGame({ onOpenLegacyGojo, onOpenCogCraft }: Props) {
 
                   <div className="flex-1 space-y-3 w-full">
                     <div className="text-sm text-slate-300">
-                      Expensive {alignment === "good" ? "Good" : "Evil"} Vessel Spin! The final legendary (
-                      <strong>{alignment === "good" ? "Modulo Yuji" : "Kenjaku"}</strong>) is extra rare inside Legendary.
+                      Expensive {alignment === "good" ? "Good" : "Evil"} Vessel Spin! The rarest legendary (
+                      <strong>{alignment === "good" ? "Satoru Gojo" : "Kenjaku"}</strong>) is ultra-rare inside Legendary.
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       {SPIN_DISPLAY_LABELS.map((row) => (
@@ -1615,15 +1605,6 @@ export function DomainSeasGame({ onOpenLegacyGojo, onOpenCogCraft }: Props) {
                         className="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-xs cursor-pointer"
                       >
                         Gojo vs Sukuna Arena
-                      </button>
-                    )}
-                    {onOpenCogCraft && (
-                      <button
-                        type="button"
-                        onClick={onOpenCogCraft}
-                        className="py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold text-xs cursor-pointer"
-                      >
-                        CogCraft Bot Studio
                       </button>
                     )}
                   </div>

@@ -22,9 +22,11 @@ import {
   buildIslandGroup,
   type CharacterRig,
   createCharacterRig,
+  createCloudLayer,
   createNameSprite,
   createOceanMesh,
   createSailBoat,
+  createSkyDome,
   getIslandLandmarks,
   isInsideCraterLocal,
   sampleIslandHeightLocal,
@@ -47,6 +49,8 @@ interface NpcEntity {
   hitFlash: number;
   isBoss: boolean;
   patrolPhase: number;
+  provoked: boolean;
+  deaggroTimer: number;
 }
 
 interface ProjectileEntity {
@@ -102,6 +106,8 @@ export class DomainSeasEngine {
   private camera!: THREE.PerspectiveCamera;
   private oceanMat!: THREE.ShaderMaterial;
   private oceanMesh!: THREE.Mesh;
+  private skyMat!: THREE.ShaderMaterial;
+  private cloudLayer!: THREE.Group;
   private dirLight!: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
   private fog!: THREE.Fog;
@@ -280,7 +286,15 @@ export class DomainSeasEngine {
     rimLight.position.set(-160, 80, -140);
     this.scene.add(rimLight);
 
-    // Custom GLSL Ocean
+    // Atmospheric Gradient Sky Dome + Sun + Drifting Clouds
+    const sky = createSkyDome();
+    this.skyMat = sky.material;
+    this.scene.add(sky.mesh);
+
+    this.cloudLayer = createCloudLayer();
+    this.scene.add(this.cloudLayer);
+
+    // Upgraded Realistic GLSL Ocean
     const ocean = createOceanMesh();
     this.oceanMesh = ocean.mesh;
     this.oceanMat = ocean.material;
@@ -369,6 +383,8 @@ export class DomainSeasEngine {
         hitFlash: 0,
         isBoss: false,
         patrolPhase: i * 1.15,
+        provoked: false,
+        deaggroTimer: 0,
       });
     }
 
@@ -409,6 +425,8 @@ export class DomainSeasEngine {
       hitFlash: 0,
       isBoss: true,
       patrolPhase: 0,
+      provoked: false,
+      deaggroTimer: 0,
     });
   }
 
@@ -637,6 +655,8 @@ export class DomainSeasEngine {
 
     npc.hp = Math.max(0, npc.hp - finalDmg);
     npc.hitFlash = 0.16;
+    npc.provoked = true;
+    npc.deaggroTimer = 14;
     this.pushFloater(
       underLeveled ? `${finalDmg} (Lv.${isl.bossLevel}+!)` : `${finalDmg}`,
       underLeveled ? "#FBBF24" : color,
@@ -657,6 +677,8 @@ export class DomainSeasEngine {
   private handleNpcKilled(npc: NpcEntity) {
     if (!npc.alive) return;
     npc.alive = false;
+    npc.provoked = false;
+    npc.deaggroTimer = 0;
     npc.rig.root.visible = false;
     npc.respawnTimer = npc.isBoss ? 22 : 7;
     const isl = getIslandById(npc.islandId);
@@ -908,7 +930,11 @@ export class DomainSeasEngine {
     this._fogCol.set(activeIsl.skyFog);
     (this.scene.background as THREE.Color).lerp(this._skyCol, dt * 1.4);
     this.fog.color.lerp(this._fogCol, dt * 1.4);
+    this.skyMat.uniforms.uTopColor.value.lerp(this._skyCol, dt * 1.4);
+    this.skyMat.uniforms.uHorizonColor.value.lerp(this._fogCol, dt * 1.4);
     this.oceanMat.uniforms.uFogColor.value.copy(this.fog.color);
+    this.oceanMat.uniforms.uSkyColor.value.copy(this.fog.color);
+    this.cloudLayer.rotation.y += dt * 0.008;
 
     // Check if player jumped inside the Mountain Crater pit!
     const wasInCrater = this.inCrater;
@@ -962,17 +988,38 @@ export class DomainSeasEngine {
       const nx = npc.rig.root.position.x;
       const nz = npc.rig.root.position.z;
       const dPlayer = Math.hypot(this.px - nx, this.pz - nz);
-      const chaseRange = npc.isBoss ? 22 : 16;
 
-      if (!this.inBoat && dPlayer < chaseRange) {
+      // NPCs stay neutral and will NOT chase or attack unless the player attacks them first!
+      const leashRange = npc.isBoss ? 36 : 30;
+      if (npc.provoked) {
+        if (this.inBoat || dPlayer > leashRange) {
+          npc.deaggroTimer -= dt;
+        } else {
+          npc.deaggroTimer = 14;
+        }
+        if (npc.deaggroTimer <= 0) {
+          npc.provoked = false;
+        }
+      }
+
+      if (npc.provoked && !this.inBoat && dPlayer < leashRange) {
         const dirX = (this.px - nx) / Math.max(0.01, dPlayer);
         const dirZ = (this.pz - nz) / Math.max(0.01, dPlayer);
-        const sp = npc.isBoss ? 7.8 : 6.2;
+        const sp = npc.isBoss ? 8.2 : 6.4;
         if (dPlayer > (npc.isBoss ? 4.5 : 3.2)) {
           npc.rig.root.position.x += dirX * sp * dt;
           npc.rig.root.position.z += dirZ * sp * dt;
         }
         npc.rig.root.rotation.y = Math.atan2(-dirX, -dirZ);
+        const swing = Math.sin(this.simTime * 11 + npc.id) * 0.65;
+        npc.rig.leftLeg.rotation.x = swing;
+        npc.rig.rightLeg.rotation.x = -swing;
+        npc.rig.leftArm.rotation.x = -swing;
+        npc.rig.rightArm.rotation.x = swing;
+
+        (npc.rig.auraRing.material as THREE.MeshBasicMaterial).color.set("#EF4444");
+        (npc.rig.auraRing.material as THREE.MeshBasicMaterial).opacity = 0.72;
+
         npc.attackCd -= dt;
         if (npc.attackCd <= 0 && dPlayer < (npc.isBoss ? 6.2 : 4.2)) {
           npc.attackCd = npc.isBoss ? 1.35 : 1.55;
@@ -982,21 +1029,43 @@ export class DomainSeasEngine {
           this.screenShake = Math.max(this.screenShake, npc.isBoss ? 0.22 : 0.1);
           this.pushFloater(`-${Math.round(enemyDmg)}`, "#EF4444", this.px, this.py + 4.3, this.pz);
           if (this.hp <= 0) {
-            // Safe respawn back at island spawn without losing progress!
+            // Safe respawn back at harbor and de-aggro all NPCs cleanly
             this.hp = this.maxHp;
             this.px = lm.spawn.x;
             this.py = lm.spawn.y + 1;
             this.pz = lm.spawn.z;
+            for (const other of this.npcs) {
+              other.provoked = false;
+              other.deaggroTimer = 0;
+            }
             this.callbacks.onToast("Knocked out! Respawned safely at the island harbor.", "warn");
           }
         }
       } else {
-        // Gentle patrol circle near home
-        npc.patrolPhase += dt * 0.65;
+        // Calm idle patrol near home position — slowly regenerates HP when left alone
+        npc.patrolPhase += dt * 0.55;
         const tx = npc.homeX + Math.cos(npc.patrolPhase) * 4.5;
         const tz = npc.homeZ + Math.sin(npc.patrolPhase) * 4.5;
-        npc.rig.root.position.x = THREE.MathUtils.lerp(nx, tx, dt * 1.6);
-        npc.rig.root.position.z = THREE.MathUtils.lerp(nz, tz, dt * 1.6);
+        const dx = tx - nx;
+        const dz = tz - nz;
+        npc.rig.root.position.x = THREE.MathUtils.lerp(nx, tx, dt * 1.4);
+        npc.rig.root.position.z = THREE.MathUtils.lerp(nz, tz, dt * 1.4);
+        if (Math.hypot(dx, dz) > 0.25) {
+          npc.rig.root.rotation.y = Math.atan2(-dx, -dz);
+        }
+        const gentleSwing = Math.sin(this.simTime * 4.2 + npc.id) * 0.28;
+        npc.rig.leftLeg.rotation.x = gentleSwing;
+        npc.rig.rightLeg.rotation.x = -gentleSwing;
+        npc.rig.leftArm.rotation.x = -gentleSwing * 0.7;
+        npc.rig.rightArm.rotation.x = gentleSwing * 0.7;
+
+        (npc.rig.auraRing.material as THREE.MeshBasicMaterial).color.set(
+          npc.isBoss ? activeIsl.bossAccent : activeIsl.accentColor
+        );
+        (npc.rig.auraRing.material as THREE.MeshBasicMaterial).opacity = npc.isBoss ? 0.5 : 0.26;
+        if (npc.hp < npc.maxHp) {
+          npc.hp = Math.min(npc.maxHp, npc.hp + npc.maxHp * 0.08 * dt);
+        }
       }
 
       const nh = sampleIslandHeightLocal(
@@ -1005,7 +1074,7 @@ export class DomainSeasEngine {
         npc.rig.root.position.z - activeIsl.worldZ
       );
       npc.rig.root.position.y = Math.max(2.0, nh);
-      npc.rig.auraRing.rotation.z += dt * (npc.isBoss ? 2.4 : 1.1);
+      npc.rig.auraRing.rotation.z += dt * (npc.provoked ? 3.2 : npc.isBoss ? 2.0 : 0.9);
     }
 
     // Update projectiles

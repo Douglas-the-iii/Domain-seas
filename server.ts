@@ -8,7 +8,6 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { WebSocket, WebSocketServer } from "ws";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,18 +16,6 @@ const PORT = 3000;
 const GOJO_MAX_HP = 1000;
 const SUKUNA_MAX_HP = 1200;
 const APPROACH_DURATION = 120;
-
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { "User-Agent": "aistudio-build" } },
-});
-
-interface SkillRequest {
-  prompt: string;
-  botName?: string;
-  engine?: "hyperon" | "classic";
-  mcVersion?: string;
-}
 
 type Role = "gojo" | "sukuna" | "spectator";
 type MatchPhase = "approach" | "boss" | "victory" | "defeat";
@@ -444,115 +431,6 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
 
-  // Synthesize an OpenCog (MeTTa + Classic Atomese Scheme) rule & Mineflayer JS action module
-  app.post("/api/synthesize-skill", async (req, res) => {
-    const body = req.body as SkillRequest;
-    const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
-
-    if (!prompt || prompt.length < 4) {
-      res.status(400).json({ error: "Please describe the Minecraft bot behavior you want to create." });
-      return;
-    }
-
-    if (prompt.length > 600) {
-      res.status(400).json({ error: "Behavior description must be 600 characters or fewer." });
-      return;
-    }
-
-    if (!process.env.GEMINI_API_KEY) {
-      res.status(503).json({
-        error: "Server AI key is not configured. Check the Settings > Secrets panel to enable skill generation.",
-      });
-      return;
-    }
-
-    const botName = typeof body.botName === "string" ? body.botName.slice(0, 32) : "CogBot";
-    const engine = body.engine === "classic" ? "classic" : "hyperon";
-    const mcVersion = typeof body.mcVersion === "string" ? body.mcVersion.slice(0, 16) : "1.21.4";
-
-    try {
-      const interaction = await ai.interactions.create({
-        model: "gemini-helium",
-        system_instruction:
-          "You are a senior robotics and OpenCog cognitive architecture engineer who builds safe, ethical, anti-griefing Minecraft server bots using Mineflayer and OpenCog (Hyperon MeTTa and Classic AtomSpace/Atomese Scheme). " +
-          "Given a user's desired Minecraft behavior, generate a clean, modular, publishable skill package containing: " +
-          "1) A short kebab-case id and readable name, " +
-          "2) A concise one-sentence summary, " +
-          "3) The OpenPsi motivator drive it connects to (one of: safety, hunger, gather, curiosity, build), " +
-          "4) Valid OpenCog Hyperon MeTTa symbolic rules (concise, well-commented), " +
-          "5) Valid OpenCog Classic Atomese Scheme rules with EvaluationLink/ImplicationLink/stv/av (concise, well-commented), " +
-          "6) A safe, rate-limited Mineflayer async JavaScript action function exported as `executeSkill(bot, context, helpers)`. " +
-          "Never generate griefing, duplication exploits, spam, or anti-cheat bypass code. Keep code realistic and ready for a GitHub repository.",
-        input: `Target bot: ${botName}\nMinecraft version: ${mcVersion}\nPreferred OpenCog engine: ${engine}\nRequested behavior: ${prompt}`,
-        store: false,
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "Short kebab-case identifier, e.g. plant-wheat-farm" },
-              name: { type: "string", description: "Readable title case skill name, e.g. Wheat Farm Tend" },
-              description: { type: "string", description: "One clear sentence explaining what this skill does." },
-              drive: { type: "string", enum: ["safety", "hunger", "gather", "curiosity", "build"] },
-              priority: { type: "number" },
-              mettaCode: { type: "string" },
-              schemeCode: { type: "string" },
-              mineflayerJs: { type: "string" },
-            },
-            required: ["id", "name", "description", "drive", "priority", "mettaCode", "schemeCode", "mineflayerJs"],
-          },
-        },
-      });
-
-      const raw = interaction.output_text?.trim();
-      if (!raw) {
-        res.status(502).json({ error: "No skill output was returned. Please try refining your prompt." });
-        return;
-      }
-
-      const parsed = JSON.parse(raw);
-      const safeId =
-        String(parsed.id || "custom-skill")
-          .toLowerCase()
-          .replace(/[^a-z0-9-]+/g, "-")
-          .replace(/^-+|-+$/g, "")
-          .slice(0, 40) || "custom-skill";
-
-      res.json({
-        skill: {
-          id: safeId,
-          name: String(parsed.name || "Custom Skill").slice(0, 60),
-          description: String(parsed.description || "Synthesized OpenCog skill.").slice(0, 220),
-          drive: ["safety", "hunger", "gather", "curiosity", "build"].includes(parsed.drive)
-            ? parsed.drive
-            : "gather",
-          priority: Math.max(0.1, Math.min(1, Number(parsed.priority) || 0.7)),
-          mettaCode: String(parsed.mettaCode || ""),
-          schemeCode: String(parsed.schemeCode || ""),
-          mineflayerJs: String(parsed.mineflayerJs || ""),
-          createdAt: new Date().toISOString(),
-        },
-      });
-    } catch (err: unknown) {
-      const errorObj = err as { status?: number; message?: string };
-      const status = typeof errorObj?.status === "number" ? errorObj.status : 500;
-      const message = errorObj?.message || "Failed to generate skill from AI service.";
-
-      if (status === 403 || status === 400) {
-        res.status(status).json({
-          error: `AI request failed (${status}): ${message}. Verify your API key in Settings > Secrets.`,
-        });
-        return;
-      }
-      if (status === 429) {
-        res.status(429).json({ error: "Rate limit reached. Please wait a moment and try again." });
-        return;
-      }
-      res.status(500).json({ error: message });
-    }
-  });
-
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, rooms: rooms.size });
   });
@@ -578,7 +456,7 @@ async function startServer() {
   }
 
   server.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server listening on http://localhost:${PORT} (WS at /ws/battle)`);
+    console.log(`Server listening on http://localhost:${PORT} (WS at /ws/domain-seas & /ws/battle)`);
   });
 }
 

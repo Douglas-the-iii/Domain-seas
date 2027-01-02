@@ -1,6 +1,6 @@
 {
-  "name": "CogCraft",
-  "description": "OpenCog Minecraft AI bot workbench with live AtomSpace simulation, OpenPsi drive tuning, and publishable GitHub repository export.",
+  "name": "Domain Seas",
+  "description": "3D cursed-energy sea RPG with 10 islands, Good & Evil character rosters, spinning wheel, crater mountain secret merchants, quests, bosses up to Sukuna, and online co-op multiplayer.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
